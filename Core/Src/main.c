@@ -26,17 +26,25 @@ void jumpAssembly(void* fcn) {
 	__asm("MOV PC, R0");
 }
 
-void thread_one(void* arg) {
+typedef struct {
+    int id;
+    int step;
+} thread_args;
+
+thread_args print_args = {7, 3};
+volatile uint32_t counter = 0;
+
+void thread_printer(void* arg) {
+    thread_args* a = (thread_args*)arg;
     while (true) {
-        printf("Thread 1\r\n");
+        printf("id = %d, step = %d, counter = %lu\r\n", a->id, a->step, (unsigned long)counter);
         osYield();
     }
 }
 
-void thread_two(void* arg) {
+void thread_counter(void* arg) {
     while (true) {
-        printf("Thread 2\r\n");
-        osYield();
+        counter += 1;
     }
 }
 
@@ -68,8 +76,8 @@ int main(void)
 	print_success();
 	print_hello();
 
-	osCreateThread(thread_one);
-	osCreateThread(thread_two);
+    osCreateThread(thread_printer, &print_args);
+    osCreateThreadWithDeadline(thread_counter, NULL, 10); // time-slice is in milliseconds
 	osKernelStart();
 
 	/* Infinite loop */

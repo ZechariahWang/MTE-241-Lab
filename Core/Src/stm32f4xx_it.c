@@ -22,6 +22,7 @@
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "kernel.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -187,6 +188,15 @@ void SysTick_Handler(void)
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
+  if (kernelStarted) {
+      if (threadArray[currentThread].runtime > 0) {
+          threadArray[currentThread].runtime -= 1;
+      }
+      if (threadArray[currentThread].runtime == 0) {
+          threadArray[currentThread].runtime = threadArray[currentThread].timeslice;
+          SCB->ICSR |= 1<<28;
+      }
+  }
 
   /* USER CODE END SysTick_IRQn 1 */
 }

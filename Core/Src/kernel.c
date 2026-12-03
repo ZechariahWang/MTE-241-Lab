@@ -20,6 +20,7 @@ uint32_t* LAST_ALLOCATED_ADDRESS;
 thread threadArray[MAX_THREADS];
 int currentThread;
 int numThreadsRunning;
+int kernelStarted = 0;
 
 #define YIELD 0x4
 
@@ -66,7 +67,7 @@ uint32_t* allocate_space(void) {
     return LAST_ALLOCATED_ADDRESS;
 }
 
-int osCreateThread(void (*fn)(void*)) {
+int osCreateThreadWithDeadline(void (*fn)(void*), void* args, uint32_t timeslice_ms) {
 
 	if (numThreadsRunning >= MAX_THREADS) { return 0; }
 
@@ -80,17 +81,33 @@ int osCreateThread(void (*fn)(void*)) {
         space = space - 1;
         *space = (uint32_t)fn;
 
-        for (int i = 0; i < 14; i++) {
+        // LR, R12, R3, R2, R1
+        for (int i = 0; i < 5; i++) {
+                space = space - 1;
+                *space = 0xA;
+        }
+
+        space-= 1;
+        *space = (uint32_t)args;
+
+        // R11 -> R4
+        for (int i = 0; i < 8; i++) {
                 space = space - 1;
                 *space = 0xA;
         }
 
         threadArray[numThreadsRunning].sp = space;
         threadArray[numThreadsRunning].thread_function = fn;
+        threadArray[numThreadsRunning].timeslice = timeslice_ms;
+        threadArray[numThreadsRunning].runtime = timeslice_ms;
         numThreadsRunning += 1;
         return 1;
 	}
 }
+
+int osCreateThread(void (*fn)(void*), void* args) { return osCreateThreadWithDeadline(fn, args, DEFAULT_TIMESLICE_MS); }
+
+
 
 void SVC_Handler_Main(unsigned int *svc_args)
 {
@@ -112,10 +129,12 @@ void SVC_Handler_Main(unsigned int *svc_args)
               case RUN_FIRST_THREAD:
             	  	  if (numThreadsRunning == 0) { break; }
             	  	  currentThread = 0;
+            	  	  kernelStarted = 1;
             	  	  __set_PSP((uint32_t)threadArray[0].sp);
                       runFirstThread();
                       break;
               case YIELD:
+            	    threadArray[currentThread].runtime = threadArray[currentThread].timeslice;
             	    SCB->ICSR |= 1<<28;
             	    __asm("isb");
             	    break;
